@@ -17,11 +17,7 @@ from app.database.connection import engine
 #   Connects these sessions to the database engine created
 #   in connection.py.
 
-SessionLocal = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine
-)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def get_db() -> Generator[Session, None, None]:
     """

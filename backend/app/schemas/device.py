@@ -9,6 +9,7 @@ class DeviceCreate(BaseModel):
     """
     Schema used when creating a new device.
     """
+
     device_id: str
     device_name: str
     device_type: str
@@ -22,6 +23,7 @@ class DeviceUpdate(BaseModel):
 
     Only fields supplied by the client will be updated.
     """
+
     device_name: str | None = None
     device_type: str | None = None
     location: str | None = None
@@ -32,6 +34,7 @@ class DeviceResponse(BaseModel):
     """
     Standard response schema for a device.
     """
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -53,6 +56,7 @@ class DeviceDetailResponse(BaseModel):
     Useful for dashboards where the frontend can retrieve
     the device and its latest measurements in one call.
     """
+
     model_config = ConfigDict(from_attributes=True)
 
     # Device information

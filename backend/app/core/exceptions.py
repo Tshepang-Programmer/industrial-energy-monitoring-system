@@ -18,10 +18,8 @@ logger = logging.getLogger(__name__)
 # Database error handler
 # ============================================================
 
-def handle_database_error(
-    error: SQLAlchemyError,
-    message: str
-) -> HTTPException:
+
+def handle_database_error(error: SQLAlchemyError, message: str) -> HTTPException:
     """
     Handle a database-related error.
 
@@ -30,25 +28,17 @@ def handle_database_error(
     The client receives only a safe, general error message.
     """
 
-    logger.exception(
-        "Database error: %s",
-        error
-    )
+    logger.exception("Database error: %s", error)
 
-    return HTTPException(
-        status_code=500,
-        detail=message
-    )
+    return HTTPException(status_code=500, detail=message)
 
 
 # ============================================================
 # Global unexpected exception handler
 # ============================================================
 
-async def global_exception_handler(
-    request: Request,
-    exc: Exception
-) -> JSONResponse:
+
+async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """
     Handle unexpected application errors.
 
@@ -63,12 +53,9 @@ async def global_exception_handler(
         "Unexpected error while processing %s %s",
         request.method,
         request.url.path,
-        exc_info=exc
+        exc_info=exc,
     )
 
     return JSONResponse(
-        status_code=500,
-        content={
-            "detail": "An unexpected server error occurred."
-        }
+        status_code=500, content={"detail": "An unexpected server error occurred."}
     )

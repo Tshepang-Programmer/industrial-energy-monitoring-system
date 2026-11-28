@@ -1,6 +1,6 @@
 # backend/app/schemas/reading.py
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 from pydantic import (
     BaseModel,
@@ -13,6 +13,7 @@ from pydantic import (
 # ============================================================
 # SENSOR READING CREATE
 # ============================================================
+
 
 class SensorReadingCreate(BaseModel):
     """
@@ -32,40 +33,27 @@ class SensorReadingCreate(BaseModel):
     # --------------------------------------------------------
 
     voltage: float | None = Field(
-        default=None,
-        ge=0,
-        description="Voltage measurement in volts (V)"
+        default=None, ge=0, description="Voltage measurement in volts (V)"
     )
 
     current: float | None = Field(
-        default=None,
-        ge=0,
-        description="Current measurement in amperes (A)"
+        default=None, ge=0, description="Current measurement in amperes (A)"
     )
 
     power: float | None = Field(
-        default=None,
-        ge=0,
-        description="Power measurement in watts (W)"
+        default=None, ge=0, description="Power measurement in watts (W)"
     )
 
     energy: float | None = Field(
-        default=None,
-        ge=0,
-        description="Energy measurement in kWh"
+        default=None, ge=0, description="Energy measurement in kWh"
     )
 
     power_factor: float | None = Field(
-        default=None,
-        ge=-1,
-        le=1,
-        description="Power factor (-1 to 1)"
+        default=None, ge=-1, le=1, description="Power factor (-1 to 1)"
     )
 
     frequency: float | None = Field(
-        default=None,
-        ge=0,
-        description="Frequency measurement in hertz (Hz)"
+        default=None, ge=0, description="Frequency measurement in hertz (Hz)"
     )
 
     # --------------------------------------------------------
@@ -73,27 +61,19 @@ class SensorReadingCreate(BaseModel):
     # --------------------------------------------------------
 
     temperature: float | None = Field(
-        default=None,
-        description="Temperature measurement in degrees Celsius"
+        default=None, description="Temperature measurement in degrees Celsius"
     )
 
     humidity: float | None = Field(
-        default=None,
-        ge=0,
-        le=100,
-        description="Relative humidity percentage"
+        default=None, ge=0, le=100, description="Relative humidity percentage"
     )
 
     pressure: float | None = Field(
-        default=None,
-        ge=0,
-        description="Atmospheric pressure"
+        default=None, ge=0, description="Atmospheric pressure"
     )
 
     vibration: float | None = Field(
-        default=None,
-        ge=0,
-        description="Vibration measurement"
+        default=None, ge=0, description="Vibration measurement"
     )
 
     # --------------------------------------------------------
@@ -102,47 +82,27 @@ class SensorReadingCreate(BaseModel):
 
     timestamp: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
-        description="UTC-aware timestamp of the reading"
+        description="UTC-aware timestamp of the reading",
     )
 
     @field_validator("timestamp")
     @classmethod
-    def validate_timestamp(cls, value: datetime) -> datetime:
-        """
-        Validate and normalise the sensor reading timestamp.
+    def validate_timestamp(cls, value: datetime | None) -> datetime | None:
+        """Validate and normalise an optional update timestamp."""
 
-        Requirements:
-
-        1. The timestamp must contain timezone information.
-        2. The timestamp is converted to UTC.
-        3. A timestamp in the future is rejected.
-        """
-
-        # ----------------------------------------------------
-        # Check timezone information
-        # ----------------------------------------------------
+        if value is None:
+            return None
 
         if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError(
-                "Timestamp must include timezone information."
-            )
-
-        # ----------------------------------------------------
-        # Convert timestamp to UTC
-        # ----------------------------------------------------
+            raise ValueError("Timestamp must include timezone information.")
 
         value = value.astimezone(timezone.utc)
 
-        # ----------------------------------------------------
-        # Check for future timestamp
-        # ----------------------------------------------------
-
         now = datetime.now(timezone.utc)
+        tolerance = timedelta(seconds=5)
 
-        if value > now:
-            raise ValueError(
-                "Timestamp cannot be in the future."
-            )
+        if value > now + tolerance:
+            raise ValueError("Timestamp cannot be more than 5 seconds in the future.")
 
         return value
 
@@ -150,6 +110,7 @@ class SensorReadingCreate(BaseModel):
 # ============================================================
 # SENSOR READING RESPONSE
 # ============================================================
+
 
 class SensorReadingResponse(BaseModel):
     """
@@ -180,6 +141,7 @@ class SensorReadingResponse(BaseModel):
 # SENSOR READING CREATE RESPONSE
 # ============================================================
 
+
 class SensorReadingCreateResponse(BaseModel):
     """
     Response returned after successfully storing a
@@ -196,6 +158,7 @@ class SensorReadingCreateResponse(BaseModel):
 # SENSOR READING UPDATE
 # ============================================================
 
+
 class SensorReadingUpdate(BaseModel):
     """
     Schema used when updating an existing sensor reading.
@@ -207,77 +170,52 @@ class SensorReadingUpdate(BaseModel):
     """
 
     voltage: float | None = Field(
-        default=None,
-        ge=0,
-        description="Voltage measurement in volts (V)"
+        default=None, ge=0, description="Voltage measurement in volts (V)"
     )
 
     current: float | None = Field(
-        default=None,
-        ge=0,
-        description="Current measurement in amperes (A)"
+        default=None, ge=0, description="Current measurement in amperes (A)"
     )
 
     power: float | None = Field(
-        default=None,
-        ge=0,
-        description="Power measurement in watts (W)"
+        default=None, ge=0, description="Power measurement in watts (W)"
     )
 
     energy: float | None = Field(
-        default=None,
-        ge=0,
-        description="Energy measurement in kWh"
+        default=None, ge=0, description="Energy measurement in kWh"
     )
 
     power_factor: float | None = Field(
-        default=None,
-        ge=-1,
-        le=1,
-        description="Power factor (-1 to 1)"
+        default=None, ge=-1, le=1, description="Power factor (-1 to 1)"
     )
 
     frequency: float | None = Field(
-        default=None,
-        ge=0,
-        description="Frequency measurement in hertz (Hz)"
+        default=None, ge=0, description="Frequency measurement in hertz (Hz)"
     )
 
     temperature: float | None = Field(
-        default=None,
-        description="Temperature measurement in degrees Celsius"
+        default=None, description="Temperature measurement in degrees Celsius"
     )
 
     humidity: float | None = Field(
-        default=None,
-        ge=0,
-        le=100,
-        description="Relative humidity percentage"
+        default=None, ge=0, le=100, description="Relative humidity percentage"
     )
 
     pressure: float | None = Field(
-        default=None,
-        ge=0,
-        description="Atmospheric pressure"
+        default=None, ge=0, description="Atmospheric pressure"
     )
 
     vibration: float | None = Field(
-        default=None,
-        ge=0,
-        description="Vibration measurement"
+        default=None, ge=0, description="Vibration measurement"
     )
 
     timestamp: datetime | None = Field(
-        default=None,
-        description="UTC-aware timestamp of the reading"
+        default=None, description="UTC-aware timestamp of the reading"
     )
 
     @field_validator("timestamp")
     @classmethod
-    def validate_timestamp(
-        cls,
-        value: datetime | None
-    ) -> datetime | None:
+    def validate_timestamp(cls, value: datetime | None) -> datetime | None:
         """
         Validate an optional update timestamp.
 
@@ -297,9 +235,7 @@ class SensorReadingUpdate(BaseModel):
         # ----------------------------------------------------
 
         if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError(
-                "Timestamp must include timezone information."
-            )
+            raise ValueError("Timestamp must include timezone information.")
 
         # ----------------------------------------------------
         # Convert timestamp to UTC
@@ -314,9 +250,7 @@ class SensorReadingUpdate(BaseModel):
         now = datetime.now(timezone.utc)
 
         if value > now:
-            raise ValueError(
-                "Timestamp cannot be in the future."
-            )
+            raise ValueError("Timestamp cannot be in the future.")
 
         return value
 
@@ -324,6 +258,7 @@ class SensorReadingUpdate(BaseModel):
 # ============================================================
 # PAGINATED SENSOR READINGS RESPONSE
 # ============================================================
+
 
 class PaginatedReadingsResponse(BaseModel):
     """

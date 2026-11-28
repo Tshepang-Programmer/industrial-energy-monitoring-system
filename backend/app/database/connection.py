@@ -22,6 +22,6 @@ if not DATABASE_URL:
 engine: Engine = create_engine(
     DATABASE_URL,
     poolclass=NullPool,
-    echo=True,   # flip to False in production
-    future=True
+    echo=True,  # flip to False in production
+    future=True,
 )

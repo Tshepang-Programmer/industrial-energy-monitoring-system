@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { getDeviceDetails, getDevices, type Device, type DeviceDetails } from './services/api';
 
 import {
   Activity,
@@ -52,6 +53,8 @@ type Metric = {
   icon: LucideIcon;
   color: string;
   decimals: number;
+  sourceLabel?: string;
+  available?: boolean;
 };
 
 const metrics: Metric[] = [
@@ -235,16 +238,20 @@ function MeasurementCard({
 
       <div className="mt-4 flex flex-wrap items-baseline gap-1.5">
         <span className="text-2xl font-semibold tracking-tight text-white">
-          {metric.value.toFixed(metric.decimals)}
+          {metric.available === false
+            ? 'N/A'
+            : metric.value.toFixed(metric.decimals)}
         </span>
 
-        <span className="text-[10px] text-slate-400">
-          {metric.unit}
-        </span>
+        {metric.available !== false && (
+          <span className="text-[10px] text-slate-400">
+            {metric.unit}
+          </span>
+        )}
       </div>
 
       <p className="mt-2 text-[9px] text-amber-300">
-        Demonstration reading
+        {metric.sourceLabel ?? 'Demonstration reading'}
       </p>
 
       <div className="mt-3 flex items-center justify-between border-t border-slate-700/70 pt-3">
@@ -269,6 +276,7 @@ function InstrumentGauge({
   min,
   max,
   color,
+  available = true,
   onClick,
 }: {
   title: string;
@@ -278,12 +286,12 @@ function InstrumentGauge({
   min: number;
   max: number;
   color: string;
+  available?: boolean;
   onClick: () => void;
 }) {
-  const percentage = Math.max(
-    0,
-    Math.min(1, (value - min) / (max - min)),
-  );
+  const percentage = available
+    ? Math.max(0, Math.min(1, (value - min) / (max - min)))
+    : 0;
 
   const radius = 39;
   const circumference = 2 * Math.PI * radius;
@@ -344,22 +352,24 @@ function InstrumentGauge({
 
           <div className="absolute inset-0 flex flex-col items-center justify-center">
             <span className="text-xl font-semibold text-white">
-              {value.toFixed(2)}
+              {available ? value.toFixed(2) : 'N/A'}
             </span>
 
-            <span className="text-[8px] text-slate-400">
-              {unit}
-            </span>
+            {available && (
+              <span className="text-[8px] text-slate-400">
+                {unit}
+              </span>
+            )}
           </div>
         </div>
 
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-semibold text-white">
-            Demonstration
+            {available ? 'Measurement available' : 'Measurement unavailable'}
           </p>
 
           <p className="mt-1 text-[9px] leading-relaxed text-slate-400">
-            Illustrative operating range
+            {available ? 'Sensor reading' : 'Waiting for a valid measurement'}
           </p>
 
           <div className="mt-3 h-1 overflow-hidden rounded-full bg-slate-700">
@@ -458,7 +468,7 @@ function DetailModal({
             </h2>
 
             <p className="mt-1 text-[10px] text-slate-400">
-              Demonstration history · Not connected to historical API data
+              Sample trend · Historical trend API not connected
             </p>
           </div>
 
@@ -476,7 +486,7 @@ function DetailModal({
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-[10px] text-slate-400">
-                Current demonstration value
+                Current displayed value
               </p>
 
               <p className="mt-1 text-4xl font-semibold text-white">
@@ -679,6 +689,113 @@ function ControlButton({
 // ============================================================
 
 function Dashboard() {
+  const [apiDevices, setApiDevices] = useState<Device[]>([]);
+  const [deviceDetails, setDeviceDetails] = useState<DeviceDetails | null>(null);
+  const [apiState, setApiState] = useState<'loading' | 'connected' | 'error'>('loading');
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const refreshData = async () => {
+      try {
+        const devices = await getDevices();
+        if (cancelled) return;
+
+        setApiDevices(devices);
+
+        if (devices.length === 0) {
+          setDeviceDetails(null);
+          setApiState('connected');
+          setApiError(null);
+          return;
+        }
+
+        // The API route expects the numeric database ID, not device_id text.
+        const preferredDevice =
+          devices.find((device) => device.device_type?.toLowerCase().includes('esp32')) ??
+          devices[0];
+
+        const details = await getDeviceDetails(preferredDevice.id);
+        if (cancelled) return;
+
+        setDeviceDetails(details);
+        setApiState('connected');
+        setApiError(null);
+      } catch (error) {
+        if (cancelled) return;
+        setApiState('error');
+        setApiError(error instanceof Error ? error.message : 'Unable to contact the API.');
+      }
+    };
+
+    void refreshData();
+    const timer = window.setInterval(() => void refreshData(), 10000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const latestReading = deviceDetails?.latest_reading ?? null;
+  const readingAgeMs = latestReading
+    ? Date.now() - new Date(latestReading.timestamp).getTime()
+    : Number.POSITIVE_INFINITY;
+  const readingIsFresh =
+    Number.isFinite(readingAgeMs) && readingAgeMs >= 0 && readingAgeMs <= 60000;
+  const readingLabel = latestReading
+    ? readingIsFresh
+      ? 'Live reading'
+      : 'Stored reading · not live'
+    : 'Demonstration reading';
+
+  const displayMetrics: Metric[] = metrics.map((metric) => {
+    const readingValue: number | null | undefined = latestReading
+      ? ({
+          voltage: latestReading.voltage,
+          current: latestReading.current,
+          power:
+            latestReading.power == null
+              ? null
+              : latestReading.power > 10
+                ? latestReading.power / 1000
+                : latestReading.power,
+          energy: latestReading.energy,
+        } as Record<string, number | null>)[metric.id]
+      : undefined;
+
+    const hasValidValue =
+      typeof readingValue === 'number' &&
+      Number.isFinite(readingValue);
+
+    // The PZEM is not connected to a load during the demonstration.
+    // Its electrical values must not be presented as verified measurements.
+    const pzemMeasurementAvailable = false;
+
+    return {
+      ...metric,
+      value: hasValidValue ? readingValue : metric.value,
+      available:
+        pzemMeasurementAvailable &&
+        hasValidValue,
+      sourceLabel: pzemMeasurementAvailable
+        ? readingLabel
+        : 'PZEM load measurement unavailable',
+    };
+  });
+
+  const selectedMetricValue = (id: string, fallback: number) => {
+    const value = latestReading
+      ? ({
+          powerFactor: latestReading.power_factor,
+          temperature: latestReading.temperature,
+          vibration: latestReading.vibration,
+        } as Record<string, number | null>)[id]
+      : null;
+    return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  };
+
   const [selectedMetric, setSelectedMetric] = useState<string | null>(null);
   const [activeNavigation, setActiveNavigation] =
     useState('System Overview');
@@ -721,7 +838,7 @@ function Dashboard() {
     ].slice(0, 8));
   };
 
-  const selected = metrics.find((metric) => metric.id === selectedMetric);
+  const selected = displayMetrics.find((metric) => metric.id === selectedMetric);
 
   const openDetail = (id: string) => {
     setSelectedMetric(id);
@@ -730,7 +847,14 @@ function Dashboard() {
   const temperatureMetric: Metric = {
     id: 'temperature',
     title: 'Transformer Temperature',
-    value: 44.2,
+    value:
+      typeof latestReading?.temperature === 'number' &&
+      Number.isFinite(latestReading.temperature)
+        ? latestReading.temperature
+        : 0,
+    available:
+      typeof latestReading?.temperature === 'number' &&
+      Number.isFinite(latestReading.temperature),
     unit: '°C',
     icon: Thermometer,
     color: '#f0b45b',
@@ -740,7 +864,10 @@ function Dashboard() {
   const vibrationMetric: Metric = {
     id: 'vibration',
     title: 'Motor Vibration',
-    value: 0.19,
+    value: selectedMetricValue('vibration', 0),
+    available:
+   typeof latestReading?.vibration === 'number' &&
+  Number.isFinite(latestReading.vibration),
     unit: 'g',
     icon: Activity,
     color: '#55d6a0',
@@ -833,9 +960,17 @@ function Dashboard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[9px] uppercase tracking-wide text-amber-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-            Demonstration mode
+          <span className={`flex items-center gap-2 rounded-full border px-3 py-2 text-[9px] uppercase tracking-wide ${
+            apiState === 'connected'
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+              : apiState === 'error'
+                ? 'border-red-500/30 bg-red-500/10 text-red-300'
+                : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+          }`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${
+              apiState === 'connected' ? 'bg-emerald-400' : apiState === 'error' ? 'bg-red-400' : 'bg-amber-400'
+            }`} />
+            {apiState === 'connected' ? 'API connected' : apiState === 'error' ? 'API unavailable' : 'Connecting to API'}
           </span>
 
           <button
@@ -901,13 +1036,16 @@ function Dashboard() {
             </div>
 
             <p className="mt-2 text-[9px] leading-relaxed text-slate-400">
-              Frontend prototype. API communication and hardware control are
-              not yet enabled.
+              {apiState === 'connected'
+                ? `FastAPI connected. ${apiDevices.length} registered device(s) found. Hardware control remains disabled.`
+                : apiState === 'error'
+                  ? `API connection failed: ${apiError ?? 'unknown error'}`
+                  : 'Connecting to FastAPI. Hardware control remains disabled.'}
             </p>
 
             <div className="mt-3 flex items-center gap-2 text-[9px] text-amber-300">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-              Awaiting integration
+              {apiState === 'connected' ? (readingIsFresh ? 'Recent reading received' : 'Waiting for fresh sensor data') : apiState === 'error' ? 'Connection error' : 'Connecting'}
             </div>
           </div>
         </aside>
@@ -938,7 +1076,7 @@ function Dashboard() {
               <div className="flex items-center gap-2">
                 <Clock3 size={13} className="text-slate-500" />
                 <span className="text-[10px] text-slate-400">
-                  Local prototype
+                  {apiState === 'connected' ? `${apiDevices.length} registered device(s)` : 'Local prototype'}
                 </span>
               </div>
             </div>
@@ -948,9 +1086,11 @@ function Dashboard() {
               <AlertTriangle size={14} className="mt-0.5 shrink-0" />
 
               <p>
-                <strong>Demonstration data:</strong> Measurements, charts,
-                statistics, control feedback and threshold settings are
-                illustrative. No physical hardware commands are being sent.
+                <strong>Data status:</strong> {apiState === 'error'
+                  ? `The API could not be reached (${apiError ?? 'unknown error'}). Demo fallback values are shown where readings are unavailable.`
+                  : latestReading
+                    ? `The dashboard has a stored reading from ${new Date(latestReading.timestamp).toLocaleString()}. ${readingIsFresh ? 'Its timestamp is recent.' : 'It is not recent enough to be considered live.'} Charts and controls still use demonstration data.`
+                    : 'The API is reachable, but no stored sensor reading is available for the selected device. Demo fallback values are shown. No physical hardware commands are being sent.'}
               </p>
             </div>
 
@@ -970,7 +1110,7 @@ function Dashboard() {
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {metrics.map((metric) => (
+                {displayMetrics.map((metric) => (
                   <MeasurementCard
                     key={metric.id}
                     metric={metric}
@@ -996,33 +1136,36 @@ function Dashboard() {
                 <InstrumentGauge
                   title="Power Factor"
                   subtitle="Power utilisation indicator"
-                  value={0.94}
+                  value={selectedMetricValue('powerFactor', 0)}
                   unit="PF"
                   min={0}
                   max={1}
                   color="#43c6d9"
+                  available={false}
                   onClick={() => openDetail('powerFactor')}
                 />
 
                 <InstrumentGauge
                   title="Voltage Gauge"
                   subtitle="RMS voltage"
-                  value={231.7}
+                  value={displayMetrics.find((metric) => metric.id === 'voltage')?.value ?? 0}
                   unit="V"
                   min={180}
                   max={280}
                   color="#55d6a0"
+                  available={false}
                   onClick={() => openDetail('voltage')}
                 />
 
                 <InstrumentGauge
                   title="Current Gauge"
                   subtitle="Electrical load current"
-                  value={4.27}
+                  value={displayMetrics.find((metric) => metric.id === 'current')?.value ?? 0}
                   unit="A"
                   min={0}
                   max={10}
                   color="#f0b45b"
+                  available={false}
                   onClick={() => openDetail('current')}
                 />
               </div>
@@ -1033,7 +1176,7 @@ function Dashboard() {
               <div id="energy-history" className="scroll-mt-5">
                 <Panel
                   title="Daily energy consumption"
-                  subtitle="Illustrative hourly energy profile · kWh"
+                  subtitle={latestReading?.energy != null ? `Stored energy reading · ${readingLabel}` : 'Illustrative hourly energy profile · kWh'}
                   action={
                     <span className="rounded border border-slate-700 px-2 py-1 text-[9px] text-slate-400">
                       24 hours
@@ -1097,7 +1240,7 @@ function Dashboard() {
               <div id="vibration-analysis" className="scroll-mt-5">
                 <Panel
                   title="Motor vibration heatmap"
-                  subtitle="Illustrative vibration intensity by hour"
+                  subtitle={latestReading?.vibration != null ? `Latest sensor value: ${readingLabel}` : 'Illustrative vibration intensity by hour'}
                   action={
                     <span className="rounded border border-slate-700 px-2 py-1 text-[9px] text-slate-400">
                       MVMN
@@ -1183,14 +1326,20 @@ function Dashboard() {
                     <div className="flex items-center justify-between gap-3">
                       <div>
                         <p className="text-[10px] text-slate-400">
-                          Demonstration temperature
+                          {temperatureMetric.available
+                            ? readingLabel
+                            : 'Temperature reading unavailable'}
                         </p>
 
                         <p className="mt-2 text-3xl font-semibold text-white">
-                          44.2
-                          <span className="ml-1 text-sm font-normal text-slate-400">
-                            °C
-                          </span>
+                          {temperatureMetric.available
+                            ? temperatureMetric.value.toFixed(1)
+                            : 'N/A'}
+                          {temperatureMetric.available && (
+                            <span className="ml-1 text-sm font-normal text-slate-400">
+                              °C
+                            </span>
+                          )}
                         </p>
 
                         <p className="mt-2 text-[9px] text-slate-400">
@@ -1206,7 +1355,7 @@ function Dashboard() {
                     <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-700">
                       <div
                         className="h-full rounded-full bg-amber-400"
-                        style={{ width: '44.2%' }}
+                        style={{ width: `${Math.max(0, Math.min(100, temperatureMetric.value))}%` }}
                       />
                     </div>
 
@@ -1227,7 +1376,7 @@ function Dashboard() {
                   }
                 >
                   <div className="space-y-2">
-                    {devices.map((device) => (
+                    {(apiDevices.length > 0 ? apiDevices.map((device) => ({ name: device.device_name, id: device.device_id, type: device.device_type, status: device.status, color: device.status?.toLowerCase() === 'online' ? 'text-emerald-300' : 'text-amber-300', dot: device.status?.toLowerCase() === 'online' ? 'bg-emerald-400' : 'bg-amber-400' })) : devices).map((device) => (
                       <div
                         key={device.id}
                         className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-700/70 bg-[#0c151e] p-3 transition-colors hover:border-slate-500"
@@ -1662,7 +1811,7 @@ function Dashboard() {
 
               <span className="flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                Demonstration data
+                {latestReading ? (readingIsFresh ? 'Recent API reading' : 'Stored API reading · stale') : 'Demo fallback data'}
                 <span>·</span>
                 React + FastAPI + PostgreSQL architecture
               </span>
@@ -1688,7 +1837,7 @@ function Dashboard() {
           key="powerFactor"
           metricId="powerFactor"
           title="Power Factor"
-          value={0.94}
+          value={selectedMetricValue('powerFactor', 0.94)}
           unit="PF"
           onClose={() => setSelectedMetric(null)}
         />

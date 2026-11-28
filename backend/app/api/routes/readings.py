@@ -22,24 +22,16 @@ from app.schemas.reading import (
 # Router configuration
 # ============================================================
 
-router = APIRouter(
-    prefix="/api/readings",
-    tags=["Readings"]
-)
+router = APIRouter(prefix="/api/readings", tags=["Readings"])
 
 
 # ============================================================
 # CREATE SENSOR READING
 # ============================================================
 
-@router.post(
-    "/",
-    response_model=SensorReadingCreateResponse
-)
-def create_reading(
-    reading: SensorReadingCreate,
-    db: Session = Depends(get_db)
-):
+
+@router.post("/", response_model=SensorReadingCreateResponse)
+def create_reading(reading: SensorReadingCreate, db: Session = Depends(get_db)):
     """
     Store a new sensor reading.
 
@@ -55,23 +47,13 @@ def create_reading(
     # --------------------------------------------------------
 
     try:
-        device = (
-            db.query(Device)
-            .filter(Device.id == reading.device_id)
-            .first()
-        )
+        device = db.query(Device).filter(Device.id == reading.device_id).first()
 
     except SQLAlchemyError as e:
-        raise handle_database_error(
-            e,
-            "Unable to verify the device."
-        )
+        raise handle_database_error(e, "Unable to verify the device.")
 
     if not device:
-        raise HTTPException(
-            status_code=404,
-            detail="Device not found"
-        )
+        raise HTTPException(status_code=404, detail="Device not found")
 
     # --------------------------------------------------------
     # Determine timestamp
@@ -83,10 +65,7 @@ def create_reading(
     # The fallback is kept as a defensive measure.
     # --------------------------------------------------------
 
-    timestamp = (
-        reading.timestamp
-        or datetime.now(timezone.utc)
-    )
+    timestamp = reading.timestamp or datetime.now(timezone.utc)
 
     # --------------------------------------------------------
     # Create SensorReading model
@@ -94,20 +73,17 @@ def create_reading(
 
     new_reading = SensorReading(
         device_id=reading.device_id,
-
         voltage=reading.voltage,
         current=reading.current,
         power=reading.power,
         energy=reading.energy,
         power_factor=reading.power_factor,
         frequency=reading.frequency,
-
         temperature=reading.temperature,
         humidity=reading.humidity,
         pressure=reading.pressure,
         vibration=reading.vibration,
-
-        timestamp=timestamp
+        timestamp=timestamp,
     )
 
     # --------------------------------------------------------
@@ -122,10 +98,7 @@ def create_reading(
     except SQLAlchemyError as e:
         db.rollback()
 
-        raise handle_database_error(
-            e,
-            "Unable to store sensor reading."
-        )
+        raise handle_database_error(e, "Unable to store sensor reading.")
 
     # --------------------------------------------------------
     # Return successful response
@@ -135,7 +108,7 @@ def create_reading(
         message="Sensor reading stored successfully",
         reading_id=new_reading.id,
         device_id=new_reading.device_id,
-        timestamp=new_reading.timestamp
+        timestamp=new_reading.timestamp,
     )
 
 
@@ -143,37 +116,17 @@ def create_reading(
 # GET SENSOR READINGS
 # ============================================================
 
-@router.get(
-    "/{device_id}",
-    response_model=PaginatedReadingsResponse
-)
+
+@router.get("/{device_id}", response_model=PaginatedReadingsResponse)
 def get_readings(
     device_id: int,
-
     db: Session = Depends(get_db),
-
-    start: datetime | None = Query(
-        None,
-        description="Start timestamp (UTC)"
-    ),
-
-    end: datetime | None = Query(
-        None,
-        description="End timestamp (UTC)"
-    ),
-
+    start: datetime | None = Query(None, description="Start timestamp (UTC)"),
+    end: datetime | None = Query(None, description="End timestamp (UTC)"),
     limit: int = Query(
-        100,
-        ge=1,
-        le=1000,
-        description="Maximum number of readings to return"
+        100, ge=1, le=1000, description="Maximum number of readings to return"
     ),
-
-    offset: int = Query(
-        0,
-        ge=0,
-        description="Number of readings to skip"
-    )
+    offset: int = Query(0, ge=0, description="Number of readings to skip"),
 ):
     """
     Return sensor readings for a specific device.
@@ -192,7 +145,7 @@ def get_readings(
     if start and end and start > end:
         raise HTTPException(
             status_code=400,
-            detail="Start timestamp cannot be later than end timestamp."
+            detail="Start timestamp cannot be later than end timestamp.",
         )
 
     # --------------------------------------------------------
@@ -200,52 +153,33 @@ def get_readings(
     # --------------------------------------------------------
 
     try:
-        device = (
-            db.query(Device)
-            .filter(Device.id == device_id)
-            .first()
-        )
+        device = db.query(Device).filter(Device.id == device_id).first()
 
     except SQLAlchemyError as e:
-        raise handle_database_error(
-            e,
-            "Unable to verify the device."
-        )
+        raise handle_database_error(e, "Unable to verify the device.")
 
     if not device:
-        raise HTTPException(
-            status_code=404,
-            detail="Device not found"
-        )
+        raise HTTPException(status_code=404, detail="Device not found")
 
     # --------------------------------------------------------
     # Build readings query
     # --------------------------------------------------------
 
-    query = (
-        db.query(SensorReading)
-        .filter(
-            SensorReading.device_id == device_id
-        )
-    )
+    query = db.query(SensorReading).filter(SensorReading.device_id == device_id)
 
     # --------------------------------------------------------
     # Apply start timestamp filter
     # --------------------------------------------------------
 
     if start:
-        query = query.filter(
-            SensorReading.timestamp >= start
-        )
+        query = query.filter(SensorReading.timestamp >= start)
 
     # --------------------------------------------------------
     # Apply end timestamp filter
     # --------------------------------------------------------
 
     if end:
-        query = query.filter(
-            SensorReading.timestamp <= end
-        )
+        query = query.filter(SensorReading.timestamp <= end)
 
     # --------------------------------------------------------
     # Count matching readings
@@ -255,56 +189,37 @@ def get_readings(
         total_count = query.count()
 
     except SQLAlchemyError as e:
-        raise handle_database_error(
-            e,
-            "Unable to count sensor readings."
-        )
+        raise handle_database_error(e, "Unable to count sensor readings.")
 
     # --------------------------------------------------------
     # Sort newest readings first
     # --------------------------------------------------------
 
-    query = query.order_by(
-        SensorReading.timestamp.desc()
-    )
+    query = query.order_by(SensorReading.timestamp.desc())
 
     # --------------------------------------------------------
     # Apply pagination
     # --------------------------------------------------------
 
     try:
-        readings = (
-            query
-            .limit(limit)
-            .offset(offset)
-            .all()
-        )
+        readings = query.limit(limit).offset(offset).all()
 
     except SQLAlchemyError as e:
-        raise handle_database_error(
-            e,
-            "Unable to retrieve sensor readings."
-        )
+        raise handle_database_error(e, "Unable to retrieve sensor readings.")
 
     # --------------------------------------------------------
     # Handle no readings
     # --------------------------------------------------------
 
     if not readings:
-        raise HTTPException(
-            status_code=404,
-            detail="No readings found for this device"
-        )
+        raise HTTPException(status_code=404, detail="No readings found for this device")
 
     # --------------------------------------------------------
     # Return paginated response
     # --------------------------------------------------------
 
     return PaginatedReadingsResponse(
-        total_count=total_count,
-        limit=limit,
-        offset=offset,
-        readings=readings
+        total_count=total_count, limit=limit, offset=offset, readings=readings
     )
 
 
@@ -312,14 +227,9 @@ def get_readings(
 # GET LATEST SENSOR READING
 # ============================================================
 
-@router.get(
-    "/{device_id}/latest",
-    response_model=SensorReadingResponse
-)
-def get_latest_reading(
-    device_id: int,
-    db: Session = Depends(get_db)
-):
+
+@router.get("/{device_id}/latest", response_model=SensorReadingResponse)
+def get_latest_reading(device_id: int, db: Session = Depends(get_db)):
     """
     Return the most recent sensor reading for a device.
 
@@ -335,23 +245,13 @@ def get_latest_reading(
     # --------------------------------------------------------
 
     try:
-        device = (
-            db.query(Device)
-            .filter(Device.id == device_id)
-            .first()
-        )
+        device = db.query(Device).filter(Device.id == device_id).first()
 
     except SQLAlchemyError as e:
-        raise handle_database_error(
-            e,
-            "Unable to verify the device."
-        )
+        raise handle_database_error(e, "Unable to verify the device.")
 
     if not device:
-        raise HTTPException(
-            status_code=404,
-            detail="Device not found"
-        )
+        raise HTTPException(status_code=404, detail="Device not found")
 
     # --------------------------------------------------------
     # Retrieve latest reading
@@ -360,30 +260,20 @@ def get_latest_reading(
     try:
         latest_reading = (
             db.query(SensorReading)
-            .filter(
-                SensorReading.device_id == device_id
-            )
-            .order_by(
-                SensorReading.timestamp.desc()
-            )
+            .filter(SensorReading.device_id == device_id)
+            .order_by(SensorReading.timestamp.desc())
             .first()
         )
 
     except SQLAlchemyError as e:
-        raise handle_database_error(
-            e,
-            "Unable to retrieve the latest sensor reading."
-        )
+        raise handle_database_error(e, "Unable to retrieve the latest sensor reading.")
 
     # --------------------------------------------------------
     # Handle device with no readings
     # --------------------------------------------------------
 
     if not latest_reading:
-        raise HTTPException(
-            status_code=404,
-            detail="No readings found for this device"
-        )
+        raise HTTPException(status_code=404, detail="No readings found for this device")
 
     # --------------------------------------------------------
     # Return latest reading

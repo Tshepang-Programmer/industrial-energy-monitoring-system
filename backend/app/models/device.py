@@ -15,42 +15,22 @@ if TYPE_CHECKING:
 class Device(Base):
     __tablename__ = "devices"
 
-    id: Mapped[int] = mapped_column(
-        primary_key=True,
-        autoincrement=True
-    )
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
 
-    device_id: Mapped[str] = mapped_column(
-        String(50),
-        unique=True,
-        nullable=False
-    )
+    device_id: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
 
-    device_name: Mapped[str] = mapped_column(
-        String(100),
-        nullable=False
-    )
+    device_name: Mapped[str] = mapped_column(String(100), nullable=False)
 
-    device_type: Mapped[str] = mapped_column(
-        String(50),
-        nullable=False
-    )
+    device_type: Mapped[str] = mapped_column(String(50), nullable=False)
 
-    location: Mapped[str | None] = mapped_column(
-        String(100),
-        nullable=True
-    )
+    location: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
-    status: Mapped[str] = mapped_column(
-        String(20),
-        nullable=False,
-        default="offline"
-    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="offline")
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
-        nullable=False
+        nullable=False,
     )
 
     # --------------------------------------------------------
@@ -72,6 +52,4 @@ class Device(Base):
     # This relationship does NOT create a new database column.
     # The actual database connection is provided by the
     # device_id foreign key in SensorReading.
-    readings: Mapped[list["SensorReading"]] = relationship(
-        back_populates="device"
-    )
+    readings: Mapped[list["SensorReading"]] = relationship(back_populates="device")

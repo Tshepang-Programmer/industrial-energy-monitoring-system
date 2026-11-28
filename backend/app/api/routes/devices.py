@@ -19,21 +19,16 @@ from app.schemas.device import (
 # Router configuration
 # ============================================================
 
-router = APIRouter(
-    prefix="/api/devices",
-    tags=["Devices"]
-)
+router = APIRouter(prefix="/api/devices", tags=["Devices"])
 
 
 # ============================================================
 # CREATE DEVICE
 # ============================================================
 
+
 @router.post("/", response_model=dict)
-def create_device(
-    device: DeviceCreate,
-    db: Session = Depends(get_db)
-):
+def create_device(device: DeviceCreate, db: Session = Depends(get_db)):
     """
     Create a new device.
 
@@ -50,15 +45,12 @@ def create_device(
     # --------------------------------------------------------
 
     existing_device = (
-        db.query(Device)
-        .filter(Device.device_id == device.device_id)
-        .first()
+        db.query(Device).filter(Device.device_id == device.device_id).first()
     )
 
     if existing_device:
         raise HTTPException(
-            status_code=400,
-            detail="Device with this ID already exists"
+            status_code=400, detail="Device with this ID already exists"
         )
 
     # --------------------------------------------------------
@@ -70,7 +62,7 @@ def create_device(
         device_name=device.device_name,
         device_type=device.device_type,
         location=device.location,
-        status=device.status or "offline"
+        status=device.status or "offline",
     )
 
     # --------------------------------------------------------
@@ -85,10 +77,7 @@ def create_device(
     except SQLAlchemyError as e:
         db.rollback()
 
-        raise handle_database_error(
-            e,
-            "Unable to create device."
-        )
+        raise handle_database_error(e, "Unable to create device.")
 
     # --------------------------------------------------------
     # Return successful response
@@ -97,7 +86,7 @@ def create_device(
     return {
         "message": "Device created successfully",
         "id": new_device.id,
-        "device_id": new_device.device_id
+        "device_id": new_device.device_id,
     }
 
 
@@ -105,13 +94,9 @@ def create_device(
 # LIST DEVICES
 # ============================================================
 
-@router.get(
-    "/",
-    response_model=list[DeviceResponse]
-)
-def list_devices(
-    db: Session = Depends(get_db)
-):
+
+@router.get("/", response_model=list[DeviceResponse])
+def list_devices(db: Session = Depends(get_db)):
     """
     Return all registered devices.
     """
@@ -120,10 +105,7 @@ def list_devices(
         devices = db.query(Device).all()
 
     except SQLAlchemyError as e:
-        raise handle_database_error(
-            e,
-            "Unable to retrieve devices."
-        )
+        raise handle_database_error(e, "Unable to retrieve devices.")
 
     return devices
 
@@ -132,14 +114,9 @@ def list_devices(
 # GET DEVICE DETAILS
 # ============================================================
 
-@router.get(
-    "/{device_id}",
-    response_model=DeviceDetailResponse
-)
-def get_device(
-    device_id: int,
-    db: Session = Depends(get_db)
-):
+
+@router.get("/{device_id}", response_model=DeviceDetailResponse)
+def get_device(device_id: int, db: Session = Depends(get_db)):
     """
     Return detailed information about a device.
 
@@ -152,23 +129,13 @@ def get_device(
     # --------------------------------------------------------
 
     try:
-        device = (
-            db.query(Device)
-            .filter(Device.id == device_id)
-            .first()
-        )
+        device = db.query(Device).filter(Device.id == device_id).first()
 
     except SQLAlchemyError as e:
-        raise handle_database_error(
-            e,
-            "Unable to retrieve device."
-        )
+        raise handle_database_error(e, "Unable to retrieve device.")
 
     if not device:
-        raise HTTPException(
-            status_code=404,
-            detail="Device not found"
-        )
+        raise HTTPException(status_code=404, detail="Device not found")
 
     # --------------------------------------------------------
     # Find latest sensor reading
@@ -177,19 +144,14 @@ def get_device(
     try:
         latest_reading = (
             db.query(SensorReading)
-            .filter(
-                SensorReading.device_id == device_id
-            )
-            .order_by(
-                SensorReading.timestamp.desc()
-            )
+            .filter(SensorReading.device_id == device_id)
+            .order_by(SensorReading.timestamp.desc())
             .first()
         )
 
     except SQLAlchemyError as e:
         raise handle_database_error(
-            e,
-            "Unable to retrieve the device's latest reading."
+            e, "Unable to retrieve the device's latest reading."
         )
 
     # --------------------------------------------------------
@@ -204,7 +166,7 @@ def get_device(
         location=device.location,
         status=device.status,
         created_at=device.created_at,
-        latest_reading=latest_reading
+        latest_reading=latest_reading,
     )
 
 
@@ -212,14 +174,10 @@ def get_device(
 # UPDATE DEVICE
 # ============================================================
 
-@router.put(
-    "/{device_id}",
-    response_model=DeviceResponse
-)
+
+@router.put("/{device_id}", response_model=DeviceResponse)
 def update_device(
-    device_id: int,
-    device_update: DeviceUpdate,
-    db: Session = Depends(get_db)
+    device_id: int, device_update: DeviceUpdate, db: Session = Depends(get_db)
 ):
     """
     Update an existing device.
@@ -232,31 +190,19 @@ def update_device(
     # --------------------------------------------------------
 
     try:
-        device = (
-            db.query(Device)
-            .filter(Device.id == device_id)
-            .first()
-        )
+        device = db.query(Device).filter(Device.id == device_id).first()
 
     except SQLAlchemyError as e:
-        raise handle_database_error(
-            e,
-            "Unable to retrieve device."
-        )
+        raise handle_database_error(e, "Unable to retrieve device.")
 
     if not device:
-        raise HTTPException(
-            status_code=404,
-            detail="Device not found"
-        )
+        raise HTTPException(status_code=404, detail="Device not found")
 
     # --------------------------------------------------------
     # Get only fields supplied by the client
     # --------------------------------------------------------
 
-    update_data = device_update.model_dump(
-        exclude_unset=True
-    )
+    update_data = device_update.model_dump(exclude_unset=True)
 
     # --------------------------------------------------------
     # Apply updates
@@ -276,10 +222,7 @@ def update_device(
     except SQLAlchemyError as e:
         db.rollback()
 
-        raise handle_database_error(
-            e,
-            "Unable to update device."
-        )
+        raise handle_database_error(e, "Unable to update device.")
 
     return device
 
@@ -288,14 +231,9 @@ def update_device(
 # DELETE DEVICE
 # ============================================================
 
-@router.delete(
-    "/{device_id}",
-    response_model=dict
-)
-def delete_device(
-    device_id: int,
-    db: Session = Depends(get_db)
-):
+
+@router.delete("/{device_id}", response_model=dict)
+def delete_device(device_id: int, db: Session = Depends(get_db)):
     """
     Delete a device.
 
@@ -311,23 +249,13 @@ def delete_device(
     # --------------------------------------------------------
 
     try:
-        device = (
-            db.query(Device)
-            .filter(Device.id == device_id)
-            .first()
-        )
+        device = db.query(Device).filter(Device.id == device_id).first()
 
     except SQLAlchemyError as e:
-        raise handle_database_error(
-            e,
-            "Unable to retrieve device."
-        )
+        raise handle_database_error(e, "Unable to retrieve device.")
 
     if not device:
-        raise HTTPException(
-            status_code=404,
-            detail="Device not found"
-        )
+        raise HTTPException(status_code=404, detail="Device not found")
 
     # --------------------------------------------------------
     # Check whether readings exist
@@ -335,18 +263,11 @@ def delete_device(
 
     try:
         readings_exist = (
-            db.query(SensorReading)
-            .filter(
-                SensorReading.device_id == device_id
-            )
-            .first()
+            db.query(SensorReading).filter(SensorReading.device_id == device_id).first()
         )
 
     except SQLAlchemyError as e:
-        raise handle_database_error(
-            e,
-            "Unable to check device sensor readings."
-        )
+        raise handle_database_error(e, "Unable to check device sensor readings.")
 
     if readings_exist:
         raise HTTPException(
@@ -355,7 +276,7 @@ def delete_device(
                 "Device cannot be deleted because "
                 "sensor readings exist for this device. "
                 "Set the device status to offline instead."
-            )
+            ),
         )
 
     # --------------------------------------------------------
@@ -369,16 +290,10 @@ def delete_device(
     except SQLAlchemyError as e:
         db.rollback()
 
-        raise handle_database_error(
-            e,
-            "Unable to delete device."
-        )
+        raise handle_database_error(e, "Unable to delete device.")
 
     # --------------------------------------------------------
     # Return successful response
     # --------------------------------------------------------
 
-    return {
-        "message": "Device deleted successfully",
-        "device_id": device.device_id
-    }
+    return {"message": "Device deleted successfully", "device_id": device.device_id}

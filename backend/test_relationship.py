@@ -18,10 +18,7 @@ try:
         print(f"Device: {device.device_name}")
 
         for reading in device.readings:
-            print(
-                f"Reading ID: {reading.id} | "
-                f"Power: {reading.power} W"
-            )
+            print(f"Reading ID: {reading.id} | Power: {reading.power} W")
 
     # --------------------------------------------------------
     # Test 2: SensorReading → Device

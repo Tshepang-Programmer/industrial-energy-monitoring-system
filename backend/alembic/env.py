@@ -60,15 +60,13 @@ target_metadata = Base.metadata
 # This means we don't need to place the PostgreSQL password
 # directly inside alembic.ini.
 
-config.set_main_option(
-    "sqlalchemy.url",
-    DATABASE_URL
-)
+config.set_main_option("sqlalchemy.url", DATABASE_URL) # type: ignore
 
 
 # ------------------------------------------------------------
 # Offline migrations
 # ------------------------------------------------------------
+
 
 def run_migrations_offline() -> None:
     """
@@ -84,9 +82,7 @@ def run_migrations_offline() -> None:
         url=url,
         target_metadata=target_metadata,
         literal_binds=True,
-        dialect_opts={
-            "paramstyle": "named"
-        },
+        dialect_opts={"paramstyle": "named"},
     )
 
     with context.begin_transaction():
@@ -96,6 +92,7 @@ def run_migrations_offline() -> None:
 # ------------------------------------------------------------
 # Online migrations
 # ------------------------------------------------------------
+
 
 def run_migrations_online() -> None:
     """
@@ -112,7 +109,6 @@ def run_migrations_online() -> None:
 
     # Connect to PostgreSQL.
     with connectable.connect() as connection:
-
         # Configure Alembic with the live connection and
         # SQLAlchemy model metadata.
         context.configure(
